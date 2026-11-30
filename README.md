@@ -166,12 +166,38 @@ java -cp out levelGenerators.npclrf.Screenshot --level levels/npclrf/lvl-4.txt -
 
 <!-- Ryan owns the experiment instructions and results. -->
 
-- TODO provide exact commands to regenerate the evaluation levels and run the evaluation harness.
-- TODO identify the generated-level sample and original/framework levels used as baselines.
-- TODO document agent version, starting state, time limits, repeat counts, and relevant machine/JDK details.
-- TODO define each selected metric and its formula, including normalization for different level sizes.
-- TODO explain where CSV files, summary tables, and plots are saved and how to regenerate them.
-- TODO distinguish deterministic map output from variation in the agent's timed evaluation.
+The evaluation harness runs the Robin Baumgarten A* agent headless, starting as
+small Mario with 60 seconds on the game clock. Run from Git Bash on Windows:
+
+```bash
+bash scripts/build.sh
+bash scripts/evaluate.sh --levels levels/original --limit 2 --out results/smoke.csv
+```
+
+For the planned comparison, generate seeds 1–100 into a separate experiment
+folder, preserving the submitted 20-level collection. Evaluate all 15 original
+levels and the first 100 numbered Notch files as baselines:
+
+```bash
+bash scripts/generate.sh --seed 1 --count 100 --width 200 --out results/levels/npclrf
+bash scripts/evaluate.sh --levels results/levels/npclrf --seed 1 --runs 3 --out results/npclrf.csv
+bash scripts/evaluate.sh --levels levels/original --runs 3 --out results/original.csv
+bash scripts/evaluate.sh --levels levels/notch --limit 100 --runs 3 --out results/notch.csv
+bash scripts/check.sh --seeds 1 100 > results/generation-check.txt
+git rev-parse HEAD > results/source-commit.txt
+```
+
+Each evaluation writes a trial CSV, a one-row summary such as
+`results/npclrf.summary.csv`, a readable table (`results/npclrf.summary.md`), and a
+settings file (`results/npclrf.metadata.txt`). `--seed 1` verifies that NPCLRF
+files reproduce from their seeds and includes retry/fallback counts; baseline
+files have unavailable counts. Matching output files are overwritten. Start with
+`--runs 1` for an initial comparison; three trials expose variation from the
+agent's wall-clock-limited search. The generator's maps remain reproducible.
+
+See [evaluation documentation](docs/evaluation.md) for options, metric formulas,
+output columns, validation, and limitations. These commands produce measurements;
+the final results and interpretation belong in the write-up.
 
 ## Project Write-up
 
