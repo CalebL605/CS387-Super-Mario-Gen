@@ -210,6 +210,10 @@ duplicate datasets, incomplete metadata, and summaries that disagree with trials
 
 ## Full experiment and combined tables
 
+The [clean-clone verification record](reproduction-check.md) documents a complete
+one-trial workflow replay and byte-identical rebuilding of the recorded tables
+from a fresh clone of merged `main`.
+
 Run the full protocol in Git Bash from the repository root:
 
 ```bash

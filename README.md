@@ -209,11 +209,17 @@ See [evaluation documentation](docs/evaluation.md) for options, metric formulas,
 output columns, validation, and limitations. The saved measurements and
 their experiment notes are in [`results/`](results/).
 
+A [clean-clone verification](docs/reproduction-check.md) checked a one-trial
+workflow replay and exact rebuilding of the recorded three-trial tables.
+
 ## Project Write-up
 
 The 1–2 page write-up is in [`docs/writeup.md`](docs/writeup.md). It covers the
 design goal and architecture, the generation technique, evaluation and results,
 and limitations and lessons learned.
+
+Ryan's [results demo talk](docs/results-talk.md) is a roughly 60-second script
+spoken over the demo, with reference notes for the measured results.
 
 ## Team Contributions
 
