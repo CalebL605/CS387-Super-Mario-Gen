@@ -1,26 +1,19 @@
 package levelGenerators.npclrf.eval;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 
 import engine.core.MarioLevel;
 import engine.helper.SpriteType;
 import engine.helper.TileFeature;
 
-/** Literature-based metrics adapted to this engine; exact definitions and sources are documented. */
+/** Supporting level descriptors for the comparison table. */
 final class LevelMetrics {
     private static final String KNOWN_TILES = " -MFyYEgGkKrRX#%|*Bb?@Q!12DSCULotT<>[]";
 
-    record Metrics(int enemies, int gapColumns, double surfaceHeightStddev,
-            double leniency, double linearity, double density, int gapCount, double meanGapWidth,
-            int powerups, int ordinaryEnemies, int cannons, int flowerPipes, double terrainOccupancy) {}
+    record Metrics(double leniency, double linearity, double density) {}
 
-    record Analysis(String map, int width, int height, int[] canonicalTiles, Metrics metrics) {
-        String layoutKey() {
-            return width + "x" + height + ":" + Arrays.toString(canonicalTiles);
-        }
-    }
+    record Analysis(String map, int width, int height, Metrics metrics) {}
 
     private LevelMetrics() {}
 
@@ -49,38 +42,24 @@ final class LevelMetrics {
         }
 
         int height = rows.length;
-        int[] canonical = new int[Math.multiplyExact(width, height)];
-        int[] surfaces = new int[width];
-        Arrays.fill(surfaces, -1);
         boolean[][] standable = new boolean[height][width];
         boolean[] hasSupport = new boolean[width];
         int ordinaryEnemies = 0;
         int cannons = 0;
         int flowerPipes = 0;
         int powerups = 0;
-        int supportingTiles = 0;
         int standingPositions = 0;
         for (int x = 0; x < width; x++) {
             boolean previousBlocks = false;
             for (int y = 0; y < height; y++) {
                 int tile = level.getBlock(x, y);
                 SpriteType sprite = level.getSpriteType(x, y);
-                // Parsed tile/sprite IDs account for aliases and count only actual pipe/cannon heads.
-                canonical[y * width + x] = tile * 256 + sprite.getValue();
-                if (x == level.marioTileX && y == level.marioTileY) {
-                    canonical[y * width + x] |= 1 << 16;
-                }
-                if (x == level.exitTileX && y == level.exitTileY) {
-                    canonical[y * width + x] |= 1 << 17;
-                }
                 var features = TileFeature.getTileType(tile);
                 boolean supports = features.contains(TileFeature.BLOCK_ALL)
                         || features.contains(TileFeature.BLOCK_LOWER);
                 if (supports) {
-                    supportingTiles++;
                     hasSupport[x] = true;
                     if (y > 0 && !previousBlocks) {
-                        surfaces[x] = y;
                         standable[y][x] = true;
                         standingPositions++;
                     }
@@ -100,22 +79,6 @@ final class LevelMetrics {
             }
         }
 
-        int surfaceCount = 0;
-        double surfaceSum = 0;
-        for (int surface : surfaces) {
-            if (surface >= 0) {
-                surfaceCount++;
-                surfaceSum += surface;
-            }
-        }
-        double mean = surfaceCount == 0 ? 0 : surfaceSum / surfaceCount;
-        double squaredDifferences = 0;
-        for (int surface : surfaces) {
-            if (surface >= 0) {
-                squaredDifferences += (surface - mean) * (surface - mean);
-            }
-        }
-        double stddev = surfaceCount == 0 ? 0 : Math.sqrt(squaredDifferences / surfaceCount);
         int gaps = 0;
         int gapCount = 0;
         for (int x = 0; x < width; x++) {
@@ -131,11 +94,8 @@ final class LevelMetrics {
         // minus average gap width. We divide the raw score by width for length comparisons.
         double leniency = (powerups - ordinaryEnemies - 0.5 * (cannons + flowerPipes + gapCount)
                 - meanGapWidth) / width;
-        Metrics metrics = new Metrics(ordinaryEnemies + cannons + flowerPipes, gaps, stddev,
-                leniency, linearity(standable), standingPositions / (double) width,
-                gapCount, meanGapWidth, powerups, ordinaryEnemies, cannons, flowerPipes,
-                supportingTiles / (double) canonical.length);
-        return new Analysis(map, width, height, canonical, metrics);
+        Metrics metrics = new Metrics(leniency, linearity(standable), standingPositions / (double) width);
+        return new Analysis(map, width, height, metrics);
     }
 
     /** Horn et al. (2014): OLS R-squared on both endpoints of each horizontal platform. */
@@ -174,19 +134,5 @@ final class LevelMetrics {
             return 1; // A horizontal line fits exactly; define the constant-height R-squared case.
         }
         return xx == 0 ? 0 : Math.max(0, Math.min(1, xy * xy / (xx * yy)));
-    }
-
-    /** Fraction of cells with different parsed tile/sprite IDs; unequal sizes are not compared. */
-    static double distance(Analysis first, Analysis second) {
-        if (first.width() != second.width() || first.height() != second.height()) {
-            throw new IllegalArgumentException("Tile distance requires matching dimensions.");
-        }
-        int differences = 0;
-        for (int index = 0; index < first.canonicalTiles().length; index++) {
-            if (first.canonicalTiles()[index] != second.canonicalTiles()[index]) {
-                differences++;
-            }
-        }
-        return differences / (double) first.canonicalTiles().length;
     }
 }

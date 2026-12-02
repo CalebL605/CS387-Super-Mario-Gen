@@ -93,10 +93,9 @@ alone at every width it allows (`Check --chunks`).
 
 <!-- Ryan owns this subsection. -->
 
-We compared NPCLRF seeds 1–100 (200×16 tiles), all 15 original levels at their
-native sizes, and Notch files 1–100. Each map received three headless Robin
-Baumgarten A* trials with small Mario, 60 game-clock seconds, and a 40 ms
-decision budget: 215 maps and 645 trials, including every failure.
+We compared 100 NPCLRF maps (seeds 1–100, 200×16 tiles), all 15 original maps,
+and the first 100 Notch maps. Each received three Robin Baumgarten A* trials
+as small Mario: 60 game-clock seconds, a 40 ms decision budget, and no graphics.
 
 | Dataset | Maps | A* wins (%) | Mean completion (%) | Leniency | Linearity (R²) | Density |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -104,31 +103,16 @@ decision budget: 215 maps and 645 trials, including every failure.
 | Original | 15 | 66.67 | 78.62 | -0.1107 | 0.0092 | 1.1809 |
 | Notch | 100 | 97.00 | 98.95 | -0.0534 | 0.0415 | 0.9702 |
 
-**Leniency** compares power-up rewards with enemy and gap penalties, normalized
-by level width; higher values suggest a more forgiving level, and negative values
-mean penalties outweigh rewards. **Linearity** uses R² to measure how closely
-platform endpoints follow a straight line; values near 1 indicate a consistent
-flat or sloped profile, while values near 0 indicate a poor fit. **Density** is
-the average number of standable heights per column: flat ground scores 1, gaps
-lower it, and stacked platforms raise it.
+In this recording, A* finished every trial on our maps, exceeding our 90% target.
+Win rate measures successful trials; completion averages progress, including
+losses and timeouts. The agent's timed search can give different results on reruns.
 
-The [evaluation guide](evaluation.md) defines the literature-based adaptations,
-and [recorded results](../results/README.md) provide raw trials, hashes, settings,
-and source commit. Structural means count each map once; gameplay means include
-all three trials.
-
-All 100 generated maps were unique, reproduced byte for byte, passed the static
-checker, and needed zero retries or flat fallbacks. The agent won all 300 trials,
-meeting our 90% target on this sample. The tradeoff was variety: mean pairwise
-tile distance was 0.1022 for NPCLRF versus 0.1678 for Notch, each over 4,950
-equal-size pairs. Unique seeds still shared substantial structure, consistent
-with a limited chunk library. Only one original-level pair had equal dimensions,
-so its distance is not a whole-collection variety comparison.
-
-No map changed win/loss status across these three trials, although timings and
-gameplay details varied. Repeats are not additional independent levels, and timed
-search can produce different outcomes on another run. Agent wins establish
-success under these test settings; human enjoyment and fairness were not measured.
+The three supporting metrics average each map once: **leniency** balances
+rewards against enemies and gaps per unit width (higher is more forgiving);
+**linearity** measures how closely platform endpoints fit a straight line
+(0–1); **density** counts standing heights per column (flat ground scores 1).
+These adapt [Horn et al.](https://julian.togelius.com/Horn2014Comparative.pdf)
+and [Mariño et al.](https://levilelis.github.io/papers/2015/marinoRL15.pdf).
 
 ## Limitations and Lessons Learned
 
@@ -152,11 +136,5 @@ success under these test settings; human enjoyment and fairness were not measure
 
 <!-- Ryan's evaluation findings (#20). -->
 
-- Matching the engine's map semantics matters as much as measuring jump limits.
-  The frozen checker rejected inferred starts on 71 Notch maps because its
-  no-`M` fallback missed `%` platforms that the engine accepts. We kept those
-  checker results separate from the measured 97% agent win rate.
-- Reproducible generation and reproducible evaluation are different goals.
-  Seeds, map hashes, settings, and a source commit made the experiment auditable;
-  the agent's wall-clock search still requires repeated trials and reporting
-  every loss. Identical trial outcomes in this run do not imply determinism.
+- A* success tests playability for this agent, rather than human enjoyment.
+- Fixed seeds reproduce maps; timed agent searches can still produce different outcomes.

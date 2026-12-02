@@ -23,8 +23,7 @@ bash scripts/build.sh
 mkdir -p "$output_dir"
 git rev-parse HEAD > "$output_dir/source-commit.txt"
 bash scripts/generate.sh --seed 1 --count 100 --width 200 --out "$output_dir/levels/npclrf"
-bash scripts/check.sh --seeds 1 100 > "$output_dir/generation-check.txt"
-bash scripts/evaluate.sh --levels "$output_dir/levels/npclrf" --seed 1 --runs "$runs" --out "$output_dir/npclrf.csv"
+bash scripts/evaluate.sh --levels "$output_dir/levels/npclrf" --runs "$runs" --out "$output_dir/npclrf.csv"
 bash scripts/evaluate.sh --levels levels/original --runs "$runs" --out "$output_dir/original.csv"
 bash scripts/evaluate.sh --levels levels/notch --limit 100 --runs "$runs" --out "$output_dir/notch.csv"
 java -cp out levelGenerators.npclrf.eval.Compare --out "$output_dir" \

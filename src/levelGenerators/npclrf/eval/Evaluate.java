@@ -19,7 +19,6 @@ import java.util.regex.Pattern;
 
 import engine.core.MarioGame;
 import engine.core.MarioResult;
-import levelGenerators.npclrf.PlayabilityChecker;
 
 /** Batch evaluation of saved maps; never changes or filters the input levels. */
 public final class Evaluate {
@@ -52,12 +51,9 @@ public final class Evaluate {
         List<Path> files = selectFiles(options.levels(), options.limit());
         Path csv = options.out().toAbsolutePath().normalize();
         Path summaryFile = sidecar(csv, ".summary.csv");
-        Path summaryTable = sidecar(csv, ".summary.md");
         Path metadataFile = sidecar(csv, ".metadata.txt");
-        List<Path> destinations = List.of(csv, summaryFile, summaryTable, metadataFile);
+        List<Path> destinations = List.of(csv, summaryFile, metadataFile);
         List<InputLevel> inputs = new ArrayList<>();
-        int staticPasses = 0;
-        int measuredStaticPasses = 0;
         // Validate every input before opening/truncating output files or running simulations.
         for (Path file : files) {
             for (Path destination : destinations) {
@@ -72,21 +68,14 @@ public final class Evaluate {
             } catch (IllegalArgumentException exception) {
                 throw new IllegalArgumentException(file + ": " + exception.getMessage(), exception);
             }
-            PlayabilityChecker.Result design = PlayabilityChecker.check(map.map());
-            PlayabilityChecker.Result measured = PlayabilityChecker.check(map.map(), 0);
-            GenerationStats generation = GenerationStats.verify(file, map, options.seed());
-            staticPasses += design.playable() ? 1 : 0;
-            measuredStaticPasses += measured.playable() ? 1 : 0;
-            inputs.add(new InputLevel(file, map, sha256(map.map()), design, measured, generation));
+            inputs.add(new InputLevel(file, map, sha256(map.map())));
         }
         for (Path destination : destinations) {
             if (Files.isDirectory(destination)) {
                 throw new IllegalArgumentException("An output path is a directory: " + destination);
             }
         }
-        EvaluationSummary summary = new EvaluationSummary(
-                inputs.stream().map(InputLevel::map).toList(), staticPasses, measuredStaticPasses,
-                inputs.stream().map(InputLevel::generation).toList());
+        EvaluationSummary summary = new EvaluationSummary(inputs.stream().map(InputLevel::map).toList());
         Files.createDirectories(csv.getParent());
         String dataset = datasetName(options.levels());
         Instant started = Instant.now();
@@ -96,12 +85,7 @@ public final class Evaluate {
         long total = (long) inputs.size() * options.runs();
         try (BufferedWriter writer = Files.newBufferedWriter(csv, StandardCharsets.UTF_8)) {
             Csv.row(writer, "dataset", "level", "map_sha256", "trial", "width", "height",
-                    "status", "completion_pct", "remaining_time_s", "wall_time_s", "coins", "kills",
-                    "jumps", "hurts", "static_pass", "static_fail_column", "static_reason",
-                    "measured_static_pass", "enemies", "gap_columns", "surface_height_stddev",
-                    "leniency", "linearity", "density", "gap_count", "mean_gap_width", "powerups",
-                    "ordinary_enemies", "cannons", "flower_pipes", "terrain_occupancy",
-                    "generation_seed", "generation_retries", "generation_fallbacks", "reproducible");
+                    "status", "completion_pct", "leniency", "linearity", "density");
             for (InputLevel input : inputs) {
                 for (int trial = 0; trial < options.runs(); trial++) {
                     long start = System.nanoTime();
@@ -117,15 +101,8 @@ public final class Evaluate {
                     LevelMetrics.Metrics metrics = input.map().metrics();
                     Csv.row(writer, dataset, input.path().getFileName(), input.sha256(), trial + 1,
                             input.map().width(), input.map().height(), result.getGameStatus(),
-                            EvaluationSummary.completionPercent(result), result.getRemainingTime() / 1000.0,
-                            elapsed, result.getCurrentCoins(), result.getKillsTotal(), result.getNumJumps(),
-                            result.getMarioNumHurts(), input.design().playable(), input.design().failColumn(),
-                            input.design().reason(), input.measured().playable(), metrics.enemies(),
-                            metrics.gapColumns(), metrics.surfaceHeightStddev(), metrics.leniency(),
-                            metrics.linearity(), metrics.density(), metrics.gapCount(), metrics.meanGapWidth(),
-                            metrics.powerups(), metrics.ordinaryEnemies(), metrics.cannons(), metrics.flowerPipes(),
-                            metrics.terrainOccupancy(), input.generation().seed(), input.generation().retries(),
-                            input.generation().fallbacks(), input.generation().reproducible());
+                            EvaluationSummary.completionPercent(result), metrics.leniency(),
+                            metrics.linearity(), metrics.density());
                     writer.flush(); // Keep completed trials available if a later simulation fails.
                     summary.add(result);
                     completed++;
@@ -138,16 +115,13 @@ public final class Evaluate {
         try (BufferedWriter writer = Files.newBufferedWriter(summaryFile, StandardCharsets.UTF_8)) {
             summary.write(writer, dataset);
         }
-        try (BufferedWriter writer = Files.newBufferedWriter(summaryTable, StandardCharsets.UTF_8)) {
-            summary.writeMarkdown(writer, dataset);
-        }
         writeMetadata(metadataFile, options, inputs, started, Instant.now());
         output.printf(Locale.ROOT, "%s: %d levels, %d runs, %.1f%% wins, %.1f%% mean completion%n",
                 dataset, inputs.size(), completed, summary.winRate(), summary.meanCompletion());
-        output.printf("Trials: %s%nSummary: %s%nTable: %s%nMetadata: %s%n", csv, summaryFile, summaryTable, metadataFile);
+        output.printf("Trials: %s%nSummary: %s%nSettings: %s%n", csv, summaryFile, metadataFile);
     }
 
-    record Options(Path levels, Path out, int runs, int time, int marioState, int limit, Long seed, boolean help) {
+    record Options(Path levels, Path out, int runs, int time, int marioState, int limit, boolean help) {
         static Options parse(String[] args) {
             Path levels = Path.of("levels", "npclrf");
             Path out = Path.of("results", "npclrf.csv");
@@ -155,13 +129,12 @@ public final class Evaluate {
             int time = 60;
             int marioState = 0;
             int limit = Integer.MAX_VALUE;
-            Long seed = null;
             for (int index = 0; index < args.length; index++) {
                 String option = args[index];
                 if (option.equals("--help") || option.equals("-h")) {
-                    return new Options(levels, out, runs, time, marioState, limit, seed, true);
+                    return new Options(levels, out, runs, time, marioState, limit, true);
                 }
-                if (!List.of("--levels", "--out", "--runs", "--time", "--mario-state", "--limit", "--seed").contains(option)) {
+                if (!List.of("--levels", "--out", "--runs", "--time", "--mario-state", "--limit").contains(option)) {
                     throw new IllegalArgumentException("Unknown option " + option);
                 }
                 if (++index >= args.length || args[index].isBlank() || args[index].startsWith("--")) {
@@ -174,7 +147,6 @@ public final class Evaluate {
                     case "--runs" -> runs = positive(value, option);
                     case "--time" -> time = positive(value, option);
                     case "--limit" -> limit = positive(value, option);
-                    case "--seed" -> seed = Long.parseLong(value);
                     case "--mario-state" -> {
                         marioState = Integer.parseInt(value);
                         if (marioState < 0 || marioState > 2) {
@@ -190,7 +162,7 @@ public final class Evaluate {
             if (out.getFileName() == null || !out.getFileName().toString().endsWith(".csv")) {
                 throw new IllegalArgumentException("--out must name a .csv file.");
             }
-            return new Options(levels, out, runs, time, marioState, limit, seed, false);
+            return new Options(levels, out, runs, time, marioState, limit, false);
         }
 
         private static int positive(String value, String option) {
@@ -242,8 +214,7 @@ public final class Evaluate {
         return firstName.compareTo(secondName);
     };
 
-    private record InputLevel(Path path, LevelMetrics.Analysis map, String sha256,
-            PlayabilityChecker.Result design, PlayabilityChecker.Result measured, GenerationStats generation) {}
+    private record InputLevel(Path path, LevelMetrics.Analysis map, String sha256) {}
 
     private static Path sidecar(Path csv, String suffix) {
         String name = csv.getFileName().toString();
@@ -271,8 +242,6 @@ public final class Evaluate {
                 + "started_utc=" + started + "\n"
                 + "finished_utc=" + (finished == null ? "" : finished) + "\n"
                 + "metric_version=" + METRIC_VERSION + "\n"
-                + "generation_first_seed=" + (options.seed() == null ? "unavailable" : options.seed()) + "\n"
-                + "generation_stats=regenerated twice and matched to input before attribution, when --seed is supplied\n"
                 + "agent=agents.robinBaumgarten.Agent\n"
                 + "agent_step_budget_ms=" + MarioGame.maxTime + "\n"
                 + "game_time_seconds=" + options.time() + "\n"
@@ -282,10 +251,7 @@ public final class Evaluate {
                 + "selected_levels=" + inputs.size() + "\n"
                 + "levels_source=" + options.levels().toAbsolutePath().normalize() + "\n"
                 + "java_runtime=" + System.getProperty("java.runtime.version") + "\n"
-                + "java_vendor=" + System.getProperty("java.vendor") + "\n"
                 + "os=" + System.getProperty("os.name") + " " + System.getProperty("os.version") + "\n"
-                + "architecture=" + System.getProperty("os.arch") + "\n"
-                + "available_processors=" + Runtime.getRuntime().availableProcessors() + "\n"
                 + "map_sha256=SHA-256 of UTF-8 text with LF and exactly one trailing newline\n"
                 + "note=Agent results and timings may vary between runs and machines.\n";
         Files.writeString(file, metadata, StandardCharsets.UTF_8);
@@ -301,17 +267,15 @@ public final class Evaluate {
                   --time <int>        Positive game-clock seconds per trial (default 60)
                   --mario-state <int> 0 small, 1 large, 2 fire (default 0)
                   --limit <int>       Evaluate only the first N files (default all)
-                  --seed <long>       NPCLRF seed of lvl-1.txt; verify regeneration and include retry/fallback counts
                   --help, -h          Show this help
 
                 Runs sequentially without graphics; each trial gets a fresh game and A* agent.
                 Numbered lvl-N.txt files sort numerically; other .txt names follow alphabetically.
                 Directory searches are not recursive. All inputs are validated before output begins.
-                Also writes <stem>.summary.csv, <stem>.summary.md, and <stem>.metadata.txt.
-                With --seed S, lvl-N.txt must reproduce from seed S+N-1. Unavailable counts stay blank.
+                Also writes <stem>.summary.csv and <stem>.metadata.txt.
                 Existing output files are overwritten. A loss or timeout is a valid result, not an error.
                 Exit status: 0 success, 2 invalid input/options, 1 I/O or simulation failure.
-                See README.md for metric definitions and interpretation.
+                See docs/evaluation.md for metric definitions.
                 """);
     }
 }

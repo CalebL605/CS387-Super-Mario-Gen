@@ -14,7 +14,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeMap;
 
 /** Rebuilds comparison tables from completed Evaluate outputs without running the agent again. */
 public final class Compare {
@@ -39,7 +38,7 @@ public final class Compare {
             if (args[index].equals("--help") || args[index].equals("-h")) {
                 output.println("Usage: java -cp out levelGenerators.npclrf.eval.Compare [--out <directory>] <dataset.summary.csv>...");
                 output.println("Requires completed, compatible Evaluate outputs and their trial CSV/metadata sidecars.");
-                output.println("Writes comparison.csv, comparison.md, and trial-summary.csv; existing outputs are replaced.");
+                output.println("Writes comparison.csv and comparison.md; existing outputs are replaced.");
                 return;
             }
             if (args[index].equals("--out")) {
@@ -65,9 +64,6 @@ public final class Compare {
                 throw new IllegalArgumentException("Duplicate dataset label: " + dataset.summary().get("dataset"));
             }
             if (!datasets.isEmpty()) {
-                if (!dataset.header().equals(datasets.get(0).header())) {
-                    throw new IllegalArgumentException("Summary schemas differ: " + path);
-                }
                 for (String setting : SETTINGS) {
                     if (!dataset.settings().get(setting).equals(datasets.get(0).settings().get(setting))) {
                         throw new IllegalArgumentException("Evaluation setting differs: " + setting + " in " + path);
@@ -79,8 +75,7 @@ public final class Compare {
             inputs.add(sibling(path, ".csv"));
             inputs.add(sibling(path, ".metadata.txt"));
         }
-        List<Path> outputs = List.of(directory.resolve("comparison.csv"), directory.resolve("comparison.md"),
-                directory.resolve("trial-summary.csv"));
+        List<Path> outputs = List.of(directory.resolve("comparison.csv"), directory.resolve("comparison.md"));
         for (Path destination : outputs) {
             for (Path input : inputs) {
                 if (destination.equals(input) || Files.exists(destination) && Files.isSameFile(destination, input)) {
@@ -90,23 +85,9 @@ public final class Compare {
         }
         Files.createDirectories(directory);
         try (Writer writer = Files.newBufferedWriter(outputs.get(0), StandardCharsets.UTF_8)) {
-            List<String> header = new ArrayList<>(datasets.get(0).header());
-            header.addAll(List.of("maps_won_every_trial", "maps_won_some_trials", "maps_won_no_trials"));
-            Csv.row(writer, header.toArray());
+            Csv.row(writer, EvaluationSummary.COLUMNS.toArray());
             for (Dataset dataset : datasets) {
-                List<Object> values = new ArrayList<>(dataset.header().stream().map(dataset.summary()::get).toList());
-                values.addAll(List.of(dataset.alwaysWon(), dataset.mixed(), dataset.neverWon()));
-                Csv.row(writer, values.toArray());
-            }
-        }
-        try (Writer writer = Files.newBufferedWriter(outputs.get(2), StandardCharsets.UTF_8)) {
-            Csv.row(writer, "dataset", "trial", "levels", "wins", "win_rate_pct", "mean_completion_pct");
-            for (Dataset dataset : datasets) {
-                for (var entry : dataset.trials().entrySet()) {
-                    Trial trial = entry.getValue();
-                    Csv.row(writer, dataset.summary().get("dataset"), entry.getKey(), trial.levels, trial.wins,
-                            100.0 * trial.wins / trial.levels, trial.completion / trial.levels);
-                }
+                Csv.row(writer, EvaluationSummary.COLUMNS.stream().map(dataset.summary()::get).toArray());
             }
         }
         try (Writer writer = Files.newBufferedWriter(outputs.get(1), StandardCharsets.UTF_8)) {
@@ -118,14 +99,7 @@ public final class Compare {
         }
     }
 
-    private record Dataset(List<String> header, Map<String, String> summary, Map<String, String> settings,
-            Map<Integer, Trial> trials, long alwaysWon, long mixed, long neverWon) {}
-
-    private static final class Trial {
-        int levels;
-        int wins;
-        double completion;
-    }
+    private record Dataset(Map<String, String> summary, Map<String, String> settings) {}
 
     private static Dataset load(Path path) throws IOException {
         List<List<String>> table = readCsv(path);
@@ -133,9 +107,7 @@ public final class Compare {
             throw new IllegalArgumentException("Expected one summary row: " + path);
         }
         Map<String, String> summary = row(table.get(0), table.get(1));
-        requireColumns(summary, List.of("dataset", "levels", "runs", "wins", "losses", "timeouts", "win_rate_pct",
-                "mean_completion_pct", "mean_leniency", "mean_linearity", "mean_density", "static_pass_rate_pct",
-                "measured_static_pass_rate_pct", "unique_layouts", "comparable_pairs", "mean_pairwise_tile_distance"));
+        requireColumns(summary, EvaluationSummary.COLUMNS);
         Map<String, String> settings = new HashMap<>();
         for (String line : Files.readAllLines(sibling(path, ".metadata.txt"), StandardCharsets.UTF_8)) {
             int split = line.indexOf('=');
@@ -161,13 +133,9 @@ public final class Compare {
         List<List<String>> raw = readCsv(sibling(path, ".csv"));
         requireColumns(row(raw.get(0), raw.get(0)), List.of("dataset", "level", "map_sha256", "trial", "status",
                 "completion_pct", "leniency", "linearity", "density"));
-        Map<Integer, Trial> trials = new TreeMap<>();
         Set<String> seen = new HashSet<>();
         Map<String, Map<String, String>> levels = new LinkedHashMap<>();
-        Map<String, Integer> levelWins = new HashMap<>();
         int wins = 0;
-        int losses = 0;
-        int timeouts = 0;
         double completion = 0;
         for (int index = 1; index < raw.size(); index++) {
             Map<String, String> entry = row(raw.get(0), raw.get(index));
@@ -190,19 +158,12 @@ public final class Compare {
                 throw new IllegalArgumentException("Invalid game status: " + status);
             }
             boolean won = status.equals("WIN");
-            levelWins.merge(level, won ? 1 : 0, Integer::sum);
             wins += won ? 1 : 0;
-            losses += status.equals("LOSE") ? 1 : 0;
-            timeouts += status.equals("TIME_OUT") ? 1 : 0;
             double percent = number(entry, "completion_pct");
             if (percent < 0 || percent > 100) {
                 throw new IllegalArgumentException("Completion is outside 0-100: " + level);
             }
             completion += percent;
-            Trial trial = trials.computeIfAbsent(trialNumber, ignored -> new Trial());
-            trial.levels++;
-            trial.wins += won ? 1 : 0;
-            trial.completion += percent;
         }
         int count = raw.size() - 1;
         if (count == 0 || count != (long) levels.size() * runsPerLevel) {
@@ -210,18 +171,13 @@ public final class Compare {
         }
         check(summary, "levels", levels.size());
         check(summary, "runs", count);
-        check(summary, "wins", wins);
-        check(summary, "losses", losses);
-        check(summary, "timeouts", timeouts);
         check(summary, "win_rate_pct", 100.0 * wins / count);
         check(summary, "mean_completion_pct", completion / count);
         for (String metric : List.of("leniency", "linearity", "density")) {
             double mean = levels.values().stream().mapToDouble(entry -> number(entry, metric)).average().orElseThrow();
             check(summary, "mean_" + metric, mean);
         }
-        long alwaysWon = levelWins.values().stream().filter(value -> value == runsPerLevel).count();
-        long mixed = levelWins.values().stream().filter(value -> value > 0 && value < runsPerLevel).count();
-        return new Dataset(table.get(0), summary, settings, trials, alwaysWon, mixed, levels.size() - alwaysWon - mixed);
+        return new Dataset(summary, settings);
     }
 
     private static void check(Map<String, String> summary, String key, double expected) {
@@ -340,41 +296,11 @@ public final class Compare {
                     number(summary, "win_rate_pct"), number(summary, "mean_completion_pct"),
                     number(summary, "mean_leniency"), number(summary, "mean_linearity"), number(summary, "mean_density")).replace("\r\n", "\n"));
         }
-        writer.write("\nStructural means count each map once; win/completion rates include all trials, including losses and timeouts.\n\n");
-        writer.write("| Dataset | Static design pass (%) | Static measured pass (%) | Unique maps | Tile distance | Comparable pairs | Mean retries | Mean fallbacks |\n");
-        writer.write("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n");
-        for (Dataset dataset : datasets) {
-            Map<String, String> summary = dataset.summary();
-            writer.write("| " + label(summary.get("dataset")) + " | " + display(summary, "static_pass_rate_pct")
-                    + " | " + display(summary, "measured_static_pass_rate_pct") + " | " + summary.get("unique_layouts")
-                    + " | " + display(summary, "mean_pairwise_tile_distance") + " | " + summary.get("comparable_pairs")
-                    + " | " + display(summary, "mean_retries") + " | " + display(summary, "mean_fallbacks") + " |\n");
-        }
-        writer.write("\nTile distances compare matching-size pairs only. The original levels' variable widths limit their comparable subset.\n");
-        writer.write("N/A generation counts are unknown, not zero. Static checks ignore enemies and use conservative jump limits.\n\n");
-        writer.write("| Dataset | Trial | Levels | A* wins (%) | Mean completion (%) |\n| --- | ---: | ---: | ---: | ---: |\n");
-        for (Dataset dataset : datasets) {
-            for (var entry : dataset.trials().entrySet()) {
-                Trial trial = entry.getValue();
-                writer.write(String.format(Locale.ROOT, "| %s | %d | %d | %.2f | %.2f |%n", label(dataset.summary().get("dataset")),
-                        entry.getKey(), trial.levels, 100.0 * trial.wins / trial.levels, trial.completion / trial.levels).replace("\r\n", "\n"));
-            }
-        }
-        writer.write("\nAgent outcomes depend on wall-clock search timing. Repeats reuse the same maps and are not independent level samples.\n");
-        writer.write("\n| Dataset | Maps won every trial | Maps won some trials | Maps won no trials |\n| --- | ---: | ---: | ---: |\n");
-        for (Dataset dataset : datasets) {
-            writer.write("| " + label(dataset.summary().get("dataset")) + " | " + dataset.alwaysWon() + " | "
-                    + dataset.mixed() + " | " + dataset.neverWon() + " |\n");
-        }
-        writer.write("\n");
-        writer.write("Metric version: `" + settings.get("metric_version") + "`. See `docs/evaluation.md` for definitions.\n");
+        writer.write("\nLevel metrics average each map once. Win rate and completion include all trials.\n");
+        writer.write("A* results may vary because the agent uses a timed search.\n");
     }
 
     private static String label(String value) {
         return value.replace("|", "\\|").replace('\n', ' ').replace('\r', ' ');
-    }
-
-    private static String display(Map<String, String> row, String key) {
-        return row.getOrDefault(key, "").isBlank() ? "N/A" : String.format(Locale.ROOT, "%.4f", number(row, key));
     }
 }

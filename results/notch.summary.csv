@@ -1,2 +1,2 @@
-dataset,levels,runs,wins,losses,timeouts,win_rate_pct,mean_completion_pct,static_pass_rate_pct,measured_static_pass_rate_pct,mean_leniency,mean_linearity,mean_density,unique_layouts,unique_layout_ratio,comparable_pairs,mean_pairwise_tile_distance,generation_stats_levels,total_retries,mean_retries,total_fallbacks,mean_fallbacks,reproducible_levels,reproducible_rate_pct
-notch,100,300,291,9,0,97.000000,98.953271,29.000000,29.000000,-0.053350,0.041520,0.970150,100,1.000000,4950,0.167805,0,,,,,,
+dataset,levels,runs,win_rate_pct,mean_completion_pct,mean_leniency,mean_linearity,mean_density
+notch,100,300,97.000000,98.953271,-0.053350,0.041520,0.970150

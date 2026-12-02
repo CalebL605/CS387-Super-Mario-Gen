@@ -164,62 +164,29 @@ java -cp out levelGenerators.npclrf.Screenshot --level levels/npclrf/lvl-4.txt -
 
 ## Reproducing the Experiments
 
-<!-- Ryan owns the experiment instructions and results. -->
-
-The evaluation harness runs the Robin Baumgarten A* agent headless, starting as
-small Mario with 60 seconds on the game clock. Run from Git Bash on Windows:
-
-```bash
-bash scripts/build.sh
-bash scripts/evaluate.sh --levels levels/original --limit 2 --out results/smoke.csv
-```
-
-For the planned comparison, generate seeds 1–100 into a separate experiment
-folder, preserving the submitted 20-level collection. Evaluate all 15 original
-levels and the first 100 numbered Notch files as baselines:
+Run the full A* comparison:
 
 ```bash
 bash scripts/experiments.sh
 ```
 
-This builds the project, generates the 100 maps, checks seeds 1–100, runs three
-trials per map (645 agent runs), and records the source commit. New runs default
-to `out/experiment-repeat/`, preserving the recorded results in `results/`.
-The script creates `comparison.csv`, `comparison.md`, and `trial-summary.csv`
-inside its output folder. Choose another output folder or repeat count with,
-for example,
-`bash scripts/experiments.sh out/experiment-check 1`.
+This builds the project, generates 100 NPCLRF maps (seeds 1–100), and compares
+them with all 15 original Mario maps and the first 100 Notch maps. Each map gets three Robin Baumgarten
+A* trials as small Mario, with 60 game-clock seconds, a 40 ms decision budget,
+and no graphics: 645 trials total.
 
-Each evaluation writes a trial CSV, a one-row summary such as
-`results/npclrf.summary.csv`, a readable table (`results/npclrf.summary.md`), and a
-settings file (`results/npclrf.metadata.txt`). `--seed 1` verifies that NPCLRF
-files reproduce from their seeds and includes retry/fallback counts; baseline
-files have unavailable counts. Matching output files are overwritten. Start with
-`--runs 1` for an initial comparison; three trials expose variation from the
-agent's wall-clock-limited search. The generator's maps remain reproducible.
+New CSVs and `comparison.md` go to `out/experiment-repeat/`. The saved
+[comparison table](results/comparison.md) stays unchanged. Win rate and mean
+completion show how well A* finishes the levels. Its timed search can give
+different results on another run.
 
-Rebuild only the combined tables from completed raw results, without rerunning
-the agent:
-
-```bash
-java -cp out levelGenerators.npclrf.eval.Compare --out results results/npclrf.summary.csv results/original.summary.csv results/notch.summary.csv
-```
-
-See [evaluation documentation](docs/evaluation.md) for options, metric formulas,
-output columns, validation, and limitations. The saved measurements and
-their experiment notes are in [`results/`](results/).
-
-A [clean-clone verification](docs/reproduction-check.md) checked a one-trial
-workflow replay and exact rebuilding of the recorded three-trial tables.
+See the [evaluation guide](docs/evaluation.md) for individual runs and checks.
 
 ## Project Write-up
 
 The 1–2 page write-up is in [`docs/writeup.md`](docs/writeup.md). It covers the
 design goal and architecture, the generation technique, evaluation and results,
 and limitations and lessons learned.
-
-Ryan's [results demo talk](docs/results-talk.md) is a roughly 60-second script
-spoken over the demo, with reference notes for the measured results.
 
 ## Team Contributions
 
