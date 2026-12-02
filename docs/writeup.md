@@ -111,8 +111,6 @@ The three supporting metrics average each map once: **leniency** balances
 rewards against enemies and gaps per unit width (higher is more forgiving);
 **linearity** measures how closely platform endpoints fit a straight line
 (0–1); **density** counts standing heights per column (flat ground scores 1).
-These adapt [Horn et al.](https://julian.togelius.com/Horn2014Comparative.pdf)
-and [Mariño et al.](https://levilelis.github.io/papers/2015/marinoRL15.pdf).
 
 ## Limitations and Lessons Learned
 
