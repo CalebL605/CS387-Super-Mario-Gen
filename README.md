@@ -179,13 +179,16 @@ folder, preserving the submitted 20-level collection. Evaluate all 15 original
 levels and the first 100 numbered Notch files as baselines:
 
 ```bash
-bash scripts/generate.sh --seed 1 --count 100 --width 200 --out results/levels/npclrf
-bash scripts/evaluate.sh --levels results/levels/npclrf --seed 1 --runs 3 --out results/npclrf.csv
-bash scripts/evaluate.sh --levels levels/original --runs 3 --out results/original.csv
-bash scripts/evaluate.sh --levels levels/notch --limit 100 --runs 3 --out results/notch.csv
-bash scripts/check.sh --seeds 1 100 > results/generation-check.txt
-git rev-parse HEAD > results/source-commit.txt
+bash scripts/experiments.sh
 ```
+
+This builds the project, generates the 100 maps, checks seeds 1–100, runs three
+trials per map (645 agent runs), and records the source commit. New runs default
+to `out/experiment-repeat/`, preserving the recorded results in `results/`.
+The script creates `comparison.csv`, `comparison.md`, and `trial-summary.csv`
+inside its output folder. Choose another output folder or repeat count with,
+for example,
+`bash scripts/experiments.sh out/experiment-check 1`.
 
 Each evaluation writes a trial CSV, a one-row summary such as
 `results/npclrf.summary.csv`, a readable table (`results/npclrf.summary.md`), and a
@@ -195,9 +198,16 @@ files have unavailable counts. Matching output files are overwritten. Start with
 `--runs 1` for an initial comparison; three trials expose variation from the
 agent's wall-clock-limited search. The generator's maps remain reproducible.
 
+Rebuild only the combined tables from completed raw results, without rerunning
+the agent:
+
+```bash
+java -cp out levelGenerators.npclrf.eval.Compare --out results results/npclrf.summary.csv results/original.summary.csv results/notch.summary.csv
+```
+
 See [evaluation documentation](docs/evaluation.md) for options, metric formulas,
-output columns, validation, and limitations. These commands produce measurements;
-the final results and interpretation belong in the write-up.
+output columns, validation, and limitations. The saved measurements and
+their experiment notes are in [`results/`](results/).
 
 ## Project Write-up
 

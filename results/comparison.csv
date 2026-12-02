@@ -1,0 +1,4 @@
+dataset,levels,runs,wins,losses,timeouts,win_rate_pct,mean_completion_pct,static_pass_rate_pct,measured_static_pass_rate_pct,mean_leniency,mean_linearity,mean_density,unique_layouts,unique_layout_ratio,comparable_pairs,mean_pairwise_tile_distance,generation_stats_levels,total_retries,mean_retries,total_fallbacks,mean_fallbacks,reproducible_levels,reproducible_rate_pct,maps_won_every_trial,maps_won_some_trials,maps_won_no_trials
+npclrf,100,300,300,0,0,100.000000,100.000000,100.000000,100.000000,-0.108552,0.176471,0.964400,100,1.000000,4950,0.102167,100,0,0.000000,0,0.000000,100,100.000000,100,0,0
+original,15,45,30,15,0,66.666667,78.618659,13.333333,46.666667,-0.110658,0.009236,1.180902,15,1.000000,1,0.008750,0,,,,,,,10,0,5
+notch,100,300,291,9,0,97.000000,98.953271,29.000000,29.000000,-0.053350,0.041520,0.970150,100,1.000000,4950,0.167805,0,,,,,,,97,0,3
