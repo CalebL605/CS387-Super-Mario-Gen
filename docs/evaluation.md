@@ -161,6 +161,11 @@ limits for small Mario, including when `--mario-state` changes the agent's start
 state. Keep both static pass rates separate from agent win rate, particularly
 for original levels that may require a running jump. Neither a checker rejection
 nor a single A* loss proves that a human cannot finish a map.
+In the frozen checker, fallback start inference without `M` requires a fully
+solid floor. The engine also recognizes a `%` one-way platform as a floor. This
+causes false start rejections on some Notch maps, independently of jump limits.
+The `static_reason` column exposes the mismatch; agent runs still use the
+engine's inferred start. Account for this when interpreting baseline pass rates.
 
 ## Retry counts and reproducibility
 
@@ -188,6 +193,7 @@ Run the harness's known-answer and headless integration checks after building:
 
 ```bash
 java -cp out levelGenerators.npclrf.eval.EvaluationSpotCheck
+java -cp out levelGenerators.npclrf.eval.ComparisonSpotCheck
 ```
 
 These exercise known regression fits, stacked platforms, reward/hazard weights,
@@ -197,6 +203,68 @@ handling. They use tiny temporary maps and remove their temporary files.
 They also parse and calculate finite metrics for every committed original and
 Notch map, verifying baseline format compatibility without playing all 1,000
 Notch levels.
+
+The comparison checks use a known two-map CSV fixture to verify rates and
+structural means. They also cover quoted CSV fields, deterministic table rebuilds,
+duplicate datasets, incomplete metadata, and summaries that disagree with trials.
+
+## Full experiment and combined tables
+
+Run the full protocol in Git Bash from the repository root:
+
+```bash
+bash scripts/experiments.sh
+```
+
+New runs default to `out/experiment-repeat/`; the recorded run remains in
+`results/`. The script builds and generates seeds 1–100 at 200 by 16 tiles into
+`<output>/levels/npclrf/`, preserving the submitted 20 maps. It checks all 100
+seeds and records `git rev-parse HEAD` in `<output>/source-commit.txt`. It then
+evaluates those maps, all 15 original maps, and `levels/notch/lvl-1.txt` through
+`lvl-100.txt`. Each dataset uses a separate JVM, small Mario, 60 game-clock
+seconds, no visuals, and three consecutive trials per map. The default is 645
+agent runs, executed sequentially with the same per-decision budget. No warm-up
+trials are discarded. First-run/JIT effects and wall-clock timing remain possible
+sources of variation.
+
+To use another output directory or trial count:
+
+```bash
+bash scripts/experiments.sh out/experiment-check 1
+```
+
+Existing matching files in that output directory are overwritten. Keep each
+experiment in its own directory when preserving another run. The script records
+the current HEAD; commit any harness/engine/generator edits before final runs.
+Changes limited to the table builder or documentation do not change the evaluated
+agent or maps, and should be identified separately in the experiment notes.
+
+The combined table is rebuilt from the saved Evaluate outputs:
+
+```bash
+java -cp out levelGenerators.npclrf.eval.Compare --out results results/npclrf.summary.csv results/original.summary.csv results/notch.summary.csv
+```
+
+`Compare` requires each summary's corresponding trial CSV and completed metadata.
+It checks metric versions, agent/time/Mario/repeat settings, trial uniqueness and
+completeness, game outcomes, and the three structural means against the raw rows.
+Repeated copies of a map must retain the same hash and structural metrics. It
+does not replay the agent or recover missing results. Invalid inputs are rejected
+before existing comparison files are overwritten.
+
+| Combined output | Contents |
+| --- | --- |
+| `comparison.csv` | All dataset summary columns plus counts of maps won every/some/no trials |
+| `comparison.md` | Main table, static/variety/generation table, per-trial rates, and per-map outcomes |
+| `trial-summary.csv` | Win rate and mean completion for each dataset/trial number |
+
+Rebuilding a table from the same CSVs is deterministic. Rerunning the full
+experiment preserves maps and structural metrics but can change gameplay results.
+The original levels are a 15-map collection rather than 100 independent samples.
+Three trials repeat each fixed map; they do not triple the number of distinct
+levels. Report the level and trial counts separately and keep every failure in
+the denominator. Tile-distance comparisons across datasets are limited by the
+number of equal-dimension pairs, especially for the original collection.
 
 Use the README commands for the planned 100-seed/original/Notch comparison.
 Start with one trial per map, then use three for final reporting if time permits.
