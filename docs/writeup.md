@@ -75,8 +75,8 @@ the limits, including ceiling headroom. It models terrain only: enemies count
 as avoidable, and pipes, cannons and bricks count as solid. It returns the
 first column Mario cannot reach and a reason. Sixteen hand built and
 hand-broken levels give the expected answers. With the raw measured limits, it
-passes 7 of the 15 original levels and rejects all three that the A* agent
-loses (lvl-3, lvl-6 and lvl-10).
+passes 7 of the 15 original levels. These conservative terrain checks are
+evaluated separately from the agent outcomes below.
 
 **Generate & test.** If the finished level fails the check, the assembler
 re-places the failing section with new choices from the same `Random`
@@ -93,16 +93,46 @@ alone at every width it allows (`Check --chunks`).
 
 <!-- Ryan owns this subsection. -->
 
-- TODO summarize the experiment design and compare generated levels with the baselines.
-- TODO include the measured results table and any plots that help explain it.
-- TODO interpret playability, variety, retry counts, and other selected measurements against the design goals.
+We compared NPCLRF seeds 1–100 (200×16 tiles), all 15 original levels at their
+native sizes, and Notch files 1–100. Each map received three headless Robin
+Baumgarten A* trials with small Mario, 60 game-clock seconds, and a 40 ms
+decision budget: 215 maps and 645 trials, including every failure.
+
+| Dataset | Maps | A* wins (%) | Mean completion (%) | Leniency | Linearity (R²) | Density |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| NPCLRF | 100 | 100.00 | 100.00 | -0.1086 | 0.1765 | 0.9644 |
+| Original | 15 | 66.67 | 78.62 | -0.1107 | 0.0092 | 1.1809 |
+| Notch | 100 | 97.00 | 98.95 | -0.0534 | 0.0415 | 0.9702 |
+
+**Leniency** compares power-up rewards with enemy and gap penalties, normalized
+by level width; higher values suggest a more forgiving level, and negative values
+mean penalties outweigh rewards. **Linearity** uses R² to measure how closely
+platform endpoints follow a straight line; values near 1 indicate a consistent
+flat or sloped profile, while values near 0 indicate a poor fit. **Density** is
+the average number of standable heights per column: flat ground scores 1, gaps
+lower it, and stacked platforms raise it.
+
+The [evaluation guide](evaluation.md) defines the literature-based adaptations,
+and [recorded results](../results/README.md) provide raw trials, hashes, settings,
+and source commit. Structural means count each map once; gameplay means include
+all three trials.
+
+All 100 generated maps were unique, reproduced byte for byte, passed the static
+checker, and needed zero retries or flat fallbacks. The agent won all 300 trials,
+meeting our 90% target on this sample. The tradeoff was variety: mean pairwise
+tile distance was 0.1022 for NPCLRF versus 0.1678 for Notch, each over 4,950
+equal-size pairs. Unique seeds still shared substantial structure, consistent
+with a limited chunk library. Only one original-level pair had equal dimensions,
+so its distance is not a whole-collection variety comparison.
+
+No map changed win/loss status across these three trials, although timings and
+gameplay details varied. Repeats are not additional independent levels, and timed
+search can produce different outcomes on another run. Agent wins establish
+success under these test settings; human enjoyment and fairness were not measured.
 
 ## Limitations and Lessons Learned
 
 <!-- Each teammate contributes findings from their work. -->
-
-- TODO discuss observed failure cases, repetition, checker limitations, and agent evaluation variability.
-- TODO explain what worked, what changed during development, and what the team learned.
 
 - There was limitation to how much variety we could achieve in the generated
   levels, even with all the randomization applied within each chunk. The
@@ -117,5 +147,16 @@ alone at every width it allows (`Check --chunks`).
 - Measuring beat guessing. Two starter chunks needed a running start or a
   near-perfect jump, and only the engine probe showed it. The safety margin
   has a cost: under the design limits, the checker rejects most original levels.
-- The checker ignores enemies, so it guarantees passable terrain, not an easy
-  level. The agent playthroughs cover the enemies.
+- The checker models terrain under its jump limits and ignores enemies. Agent
+  playthroughs test those simplifications in the engine.
+
+<!-- Ryan's evaluation findings (#20). -->
+
+- Matching the engine's map semantics matters as much as measuring jump limits.
+  The frozen checker rejected inferred starts on 71 Notch maps because its
+  no-`M` fallback missed `%` platforms that the engine accepts. We kept those
+  checker results separate from the measured 97% agent win rate.
+- Reproducible generation and reproducible evaluation are different goals.
+  Seeds, map hashes, settings, and a source commit made the experiment auditable;
+  the agent's wall-clock search still requires repeated trials and reporting
+  every loss. Identical trial outcomes in this run do not imply determinism.
