@@ -135,6 +135,5 @@ and [Mariño et al.](https://levilelis.github.io/papers/2015/marinoRL15.pdf).
   playthroughs test those simplifications in the engine.
 
 <!-- Ryan's evaluation findings (#20). -->
-
-- A* success tests playability for this agent, rather than human enjoyment.
-- Fixed seeds reproduce maps; timed agent searches can still produce different outcomes.
+- A limitation with A* is that it tests success playability for this agent, rather than human enjoyment.
+- Fixed seeds reproduce maps, meaning that timed agent searches can still produce different outcomes due to the time constraint.
